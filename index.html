@@ -162,6 +162,10 @@ function pigment(k,x,y,part){
    if(t===3)return x>360?c:a
    if(t===1||t===7||t===8)return sin(x*.097+y*y*.0008)>.22||x>394?b:a
  }
+ if(part==='foot'){
+   if(t===5)return a.map((q,i)=>mix(q,b[i],clamp((156-x)/188)*(k===10?.68:1)))
+   if(t===3||t===2||t===8||t===1&&k===0)return x<44+sin(y/15)*9?c:a
+ }
  if(t===1||t===7||t===8){
    if(part==='head'){
      if(x<0&&d>93||t===8&&x>32&&d>48)return c
@@ -202,12 +206,14 @@ function texture(c,part,w,h,path,ox,oy){
  if(skin){
    for(let i=0;i<w*h;i++){
      if(!mask[4*i+3])continue
-     let X=i%w,x=X-ox,y=(i/w|0)-oy,z=body?y-centers[X]:y,r=z/(body?max(82,radii[X]):tail?max(6,45-.095*x):ear?82:120)
+     let X=i%w,x=X-ox,y=(i/w|0)-oy,z=body?y-centers[X]:y,r=z/(body?max(82,radii[X]):tail?max(6,45-.095*x):ear?82:part==='foot'?41:120)
      let f=1.05-.25*r*r-.145*r+.021*cos(x/17+z/23)+.016*sin(x/11-z/43)
      if(ear)f+=.12*cos((x-y)/17)-.15
      if(head)f-=.18*(x/124)**2
      let crease=x+.002*z*z+3*sin(z/24)+sin(z/13)+2*cos(x/19+z/32)
-     if(!tail&&!ear){
+     if(part==='foot'){
+       f+=.032*sin(crease*.22)*bell((x-46)/26)-.11*bell((abs(y)-11)/2.4)*clamp((10-x)/22)
+     }else if(!tail&&!ear){
        let neck=body?bell((x-331)/41):head?bell((x-94)/36):1
        f+=neck*(.079*sin(crease*.26)-.027*cos(crease*.52))
        if(body)f+=.065*sin((x+z*z*.002)*.22)*bell((x-780)/69)*r*r-.124*bell(r*2.2)-.123*bell((x-297)/33)+.075*bell((x-687)/76)
@@ -238,6 +244,10 @@ function texture(c,part,w,h,path,ox,oy){
    }else if(tail){
      a=(.43+.44*long)*y/46+noise+.24*long*wave;l*=.72
      shade=1-.35*(y/49)**2-.13*y/49+long*.1*wave
+   }else if(part==='foot'){
+     a=.54*y/38+noise+.12*wave;l*=.46
+     shade=1-.19*(y/39)**2-.13*y/40-.08*bell(x/25)-.19*clamp(x/260)
+     if(x<13)shade-=.2*bell((abs(y)-12)/2.5)*clamp((14-x)/20)
    }else{a=.38+noise+long*.45*wave;l=12*c.hair}
    let col=pigment(c.k,x+rand()*11-5,y+rand()*8-4,part)
    shade=max(.54,shade)+.34*(rand()-.5)+.03*sin(x/5+y/8)
@@ -278,7 +288,9 @@ function makeCat(c){
  'M4 36 Q198 10 364 41 C414 47 421 99 371 106 Q203 132 4 108Z':
  'M5 25 Q175 14 388 43 C445 51 439 99 389 102 Q220 114 5 119Z'
  let tail=texture(c,'tail',480,146,outline,0,72)
- return {body,head,ear,tail,shadow:sh.canvas}
+ const foot=texture(c,'foot',330,142,
+   'M21 59Q28 33 60 34C102 35 175 19 286 22L295 118Q150 104 59 109Q32 110 21 85Q13 75 21 59Z',54,71)
+ return {body,head,ear,tail,foot,shadow:sh.canvas}
 }
 let cat,art
 const cache=new Map()
@@ -301,7 +313,7 @@ coats.forEach(([n],k)=>{
 let worker=null,pending=-1,building=-1
 function makeWorker(){
  if(!window.Worker||!window.OffscreenCanvas)return
- const src="'use strict'\n const pi=Math.PI,{cos,sin,sqrt,exp,abs,min,max,hypot}=Math\n function surface(w,h){return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})}\n let seed=53\nfunction rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}\nconst clamp=(x,a=0,b=1)=>max(a,min(b,x))\nconst coats=[\n['橘白','f4ad58','b85b22','fff6df',1],['黑猫','47403c','302a28','433a35',0],['雪球','f1eeea','eae2d6','fffaf0',0],['三花','fff6e6','332d2b','df883e',2],['银虎斑','bab9b5','494648','eeeae2',1],['奶牛','353235','fff7e7','fff7e7',3],['蓝猫','908d8c','69676a','949394',0],['玳瑁','3d302e','da8646','67432e',4],['狸花','b69877','513626','dcbd93',1],['暹罗','e7d3b7','503934','47332c',5],['布偶','fff6ec','9b8274','c5ab9a',5],['金渐层','f6c581','a56945','fff1cc',6],['巧克力','825d4b','53392d','83604f',0],['奶油','ffe6c1','d9ae7d','fff8ed',1],['西伯利亚','b28455','503429','ffe9bf',7],['挪威森林','c5c4c1','46464d','fffef5',8],['斯芬克斯','db9f8a','b47867','f6c9ae',9]\n].map(([n,...v])=>[n,...v.slice(0,3).map(s=>s.match(/../g).map(x=>parseInt(x,16))),v[3]])\n\n// Shape in stage units, then coat length, tail geometry and individual timing.\nconst cats=[\n // neck, rump, chest, waist, hips, bend, skull, ears, ear splay, coat, tail width, length, curl, tempo, energy, tilt\n [0,0,145,145,166,-6,1,.95,.04,1,1,1,2.84,1,.74,.035],\n [-20,12,119,103,142,22,.85,1.14,.16,.72,.76,1.06,3.45,1.21,1.23,-.10],\n [36,-34,151,143,155,-24,1.08,.86,.09,1.45,1.17,.88,3.76,.78,.57,.16],\n [18,-15,126,118,158,30,.92,1,.23,1.07,.9,.82,2.42,1.09,1.12,-.15],\n [-5,5,148,131,163,-17,.99,.92,-.02,.85,1.12,1,3.21,.88,.94,.08],\n [32,-36,143,112,153,15,1.02,.93,.16,1.16,.9,.79,3.44,1.12,1.43,-.17],\n [45,-37,158,156,178,-4,1.13,.88,.085,.84,1.14,.88,2.57,.78,.52,.0],\n [-14,-5,116,108,141,-28,.87,1.1,.21,.96,.79,1.03,3.6,1.32,1.48,.17],\n [-20,16,135,116,158,11,.94,1.05,.09,1.06,.94,.96,3.23,1.04,1.19,-.09],\n [-33,23,108,85,128,24,.79,1.37,.3,.64,.55,1.05,3.52,1.31,1.49,-.13],\n [-5,8,150,136,168,-18,1.04,.91,.12,1.8,1.16,.99,3.05,.73,.6,.14],\n [33,-26,155,152,168,13,1.09,.9,.11,.95,1.08,.82,3.25,.94,.69,-.11],\n [-25,10,126,110,151,-15,.9,1.13,.11,.68,.83,1.04,3.9,1.17,1.02,.09],\n [56,-66,119,113,136,15,.96,.81,.09,1.22,.87,.81,2.75,1.37,1.4,-.15],\n [4,0,159,142,165,9,1.05,1.03,.14,2.03,1.18,.996,3.26,.87,.74,-.08],\n [-24,17,149,128,160,-22,.96,1.24,.25,2.12,1.13,1.04,3.42,.92,.96,.12],\n [-32,8,116,93,138,18,.79,1.47,.32,0,.51,1.01,3.07,1.24,1.29,-.14]\n].map(([neck,rump,chest,waist,hips,bend,skull,ears,splay,hair,width,length,curl,tempo,energy,tilt],k)=>({\n k,neck:258+neck,base:810+rump,chest,waist,hips,bend,skull,ears,splay,hair,width,length,curl,tempo,energy,tilt\n}))\nconst mix=(a,b,f)=>a+(b-a)*f, smooth=t=>t*t*(3-2*t),bell=t=>exp(-t*t)\nfunction center(c,x){\n return c.bend*sin(pi*clamp((x-c.neck)/(c.base-c.neck)))+5*cos((x-c.neck)/99)\n}\nfunction radius(c,x){\n const shoulder=c.neck+110,hip=c.base-114,mid=mix(shoulder,hip,.46)\n if(x<shoulder)return c.chest*sqrt(max(0,1-((x-shoulder)/178)**2))\n if(x<mid)return mix(c.chest,c.waist,smooth((x-shoulder)/(mid-shoulder)))\n if(x<hip)return mix(c.waist,c.hips,smooth((x-mid)/(hip-mid)))\n return c.hips*sqrt(max(0,1-((x-hip)/183)**2))\n}\nfunction torso(c){\n let p=new Path2D()\n for(let side of [-1,1])for(let j=0;j<=380;j++){\n   let x=mix(c.neck-68,c.base+69,side===1?1-j/380:j/380)\n   let y=center(c,x)+side*radius(c,x)\n   if(side===-1&&!j)p.moveTo(x,y+250);else p.lineTo(x,y+250)\n }\n p.closePath()\n return p\n}\nfunction pigment(k,x,y,part){\n let [,a,b,c,t]=coats[k],u=x+.09*y+6*sin(y/24+x/44)+3*sin(x/10+y/11),v=y+9*sin(x/41),d=abs(y)\n if(part==='sample'){\n    if(k===3)return x+y*.68<35?b:y-.49*x>3?c:a\n    if(k===5)return x+12*sin(y/22)<40?a:c\n    if(k===10||k===9)return x+.5*y<27?b:a\n    if(k===15)return x+.4*y>37?c:(sin(u*.125)>.1?b:a)\n    if(t===1||t===7)return cos((u+.002*y*y)*.13)>.16?b:a\n }\n if(part==='tail'){\n   if(t===5||t===2)return b\n   if(t===3)return x>360?c:a\n   if(t===1||t===7||t===8)return sin(x*.097+y*y*.0008)>.22||x>394?b:a\n }\n if(t===1||t===7||t===8){\n   if(part==='head'){\n     if(x<0&&d>93||t===8&&x>32&&d>48)return c\n     return cos(y*(.125-.00025*x)+x*.014+sin(y/24))>.35+x*.004?b:a\n   }\n   if(part==='ear')return x+y<-25?b:a\n   if(t===8&&x<467+28*cos(y/50))return c\n   if(d>133+13*sin(x/46)||t===7&&x<430&&d>63)return c\n   let phase=(u+.002*y*y+12*sin(y/48+x/39))*(t===7?.103:t===8?.084:.129)\n   return cos(phase+.3*sin(x/23))>.34+.27*cos(x/39)+.18*sin(d/18)||d<6+3*cos(x/26)?b:a\n }\n if(t===2||t===3||t===4){\n   let f=t===4?2.8:1,z=sin(u*f/53)+cos(v*f/60)+.56*sin((u-v)*f/29)+.28*sin(y*f/19)\n   if(t===3)return (part==='head'?x>56:abs(x-405)<46+29*cos(y/47)||z>1)?c:a\n   return z>.5?b:z<-.25?c:a\n }\n if(t===5){\n   let m=part==='ear'?1:part==='head'?clamp((-x-12+d*.3)/100):clamp((x-670)/190)*.76\n   return a.map((q,i)=>mix(q,b[i],m))\n }\n if(t===6){\n   let q=part==='tail'?d*2.3:d\n   let pale=smooth(clamp((q+10*sin(x/37)+6*sin(y/12)-39)/103))\n   let tip=.54*bell(q/53)*(.66+.3*sin(u*.13)+.1*sin(y/11))\n   return a.map((value,i)=>mix(mix(value,c[i],pale),b[i],tip))\n }\n return a\n}\n// Sample and rasterise tapered strands once. A second pass builds the guard hairs of long coats.\nfunction texture(c,part,w,h,path,ox,oy){\n const g=surface(w,h),p=typeof path==='string'?new Path2D(path):path\n const rgb=coats[c.k][1]\n g.fillStyle='rgb('+rgb+')';g.fill(p)\n const img=g.getImageData(0,0,w,h),data=img.data,mask=data.slice()\n const skin=c.hair===0,long=max(0,c.hair-1),body=part==='body',head=part==='head',ear=part==='ear',tail=part==='tail'\n const centers=[],radii=[]\n if(body)for(let i=0;i<w;i++){centers.push(center(c,i));radii.push(radius(c,i))}\n if(skin){\n   for(let i=0;i<w*h;i++){\n     if(!mask[4*i+3])continue\n     let X=i%w,x=X-ox,y=(i/w|0)-oy,z=body?y-centers[X]:y,r=z/(body?max(82,radii[X]):tail?max(6,45-.095*x):ear?82:120)\n     let f=1.05-.25*r*r-.145*r+.021*cos(x/17+z/23)+.016*sin(x/11-z/43)\n     if(ear)f+=.12*cos((x-y)/17)-.15\n     if(head)f-=.18*(x/124)**2\n     let crease=x+.002*z*z+3*sin(z/24)+sin(z/13)+2*cos(x/19+z/32)\n     if(!tail&&!ear){\n       let neck=body?bell((x-331)/41):head?bell((x-94)/36):1\n       f+=neck*(.079*sin(crease*.26)-.027*cos(crease*.52))\n       if(body)f+=.065*sin((x+z*z*.002)*.22)*bell((x-780)/69)*r*r-.124*bell(r*2.2)-.123*bell((x-297)/33)+.075*bell((x-687)/76)\n     }\n     f+=.07*(rand()-.5)\n     for(let j=0;j<3;j++)data[i*4+j]=rgb[j]*clamp(f,.5,1.28)\n   }\n   g.putImageData(img,0,0);return g.canvas\n }\n const count=w*h*(.86-.19*long)\n for(let i=0;i<count;i++){\n   let X=rand()*w,Y=rand()*h,x=X-ox,y=Y-oy\n   if(!mask[((Y|0)*w+(X|0))*4+3])continue\n   let a=0,l=(11+rand()*16)*c.hair,shade=1,noise=.09*sin(x/9+y/6)+.06*sin(x/4-y/3),wave=sin(x/15+y/11+.76*sin(y/13))\n   if(body){\n     y-=centers[X|0]\n     let r=y/max(76,radii[X|0])\n     a=.81*r+.14*sin(x/87)+.17*sin(y/42)+noise+long*(.26*wave+r*.3)\n     shade=1.01-.26*r*r-.13*r+.07*cos((x-580)/140)-.13*bell((x-c.neck-32)/83)-.18*bell(r*5)-.22*clamp((x-c.base+28)/100)\n     shade+=.07*bell((x-c.base+124)/86)-.06*bell((x-c.base+199+y*y*.002)/25)\n     shade+=long*.09*cos(x/15+y/11+.76*sin(y/13))\n   }else if(head){\n     a=Math.atan2(y,x+64)*(.82+.18*clamp((-x-58)/31))+noise+.22*long*wave;l*=.79\n     shade=1.06-.21*((x/143)**2+(y/134)**2)-.12*y/134+.06*sin(y/14+x/32)\n   }else if(ear){\n     a=-2.35+.24*sin(y/20);l*=.46/c.hair\n     shade=.69+.32*X/w+.14*sin((x-y)/22)+.13*cos((x+y)/23)\n   }else if(tail){\n     a=(.43+.44*long)*y/46+noise+.24*long*wave;l*=.72\n     shade=1-.35*(y/49)**2-.13*y/49+long*.1*wave\n   }else{a=.38+noise+long*.45*wave;l=12*c.hair}\n   let col=pigment(c.k,x+rand()*11-5,y+rand()*8-4,part)\n   shade=max(.54,shade)+.34*(rand()-.5)+.03*sin(x/5+y/8)\n   a+=(rand()-.5)*.38\n   let dx=cos(a),dy=sin(a),bend=(rand()-.5)*.009*long\n   for(let j=0;j<l;j++){\n     let xx=X+j*(dx-dy*j*bend),yy=Y+j*(dy+dx*j*bend)\n     if(xx<0||yy<0||xx>=w-1||yy>=h-1)break\n     let id=((yy|0)*w+(xx|0))*4,m=(1-j/l)*.78,fr=abs(dx)>.7?yy%1:xx%1\n     for(let z=0;z<2;z++){\n       let idx=id+(abs(dx)>.7?w:1)*4*z,alpha=m*(z?fr:1-fr),val=shade+j/l*.14\n       let coverage=data[idx+3]/255, weight=alpha/(alpha+(1-alpha)*coverage)\n       for(let q=0;q<3;q++)data[idx+q]+=(col[q]*val-data[idx+q])*weight\n       data[idx+3]+=alpha*(255-data[idx+3])\n     }\n   }\n }\n g.putImageData(img,0,0)\n if(head&&!skin){\n   let fade=g.createLinearGradient(259,0,338,0)\n   fade.addColorStop(0,'white');fade.addColorStop(1,'#ffffff12')\n   g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,w,h)\n }\n return g.canvas\n}\nfunction makeCat(c){\n seed=159+31*c.k\n let body=texture(c,'body',980,500,torso(c),0,250)\n let sh=surface(980,520);sh.filter='blur(16px) brightness(.32)';sh.drawImage(body,0,10)\n let pointed=c.k===9||c.k===15||c.k===16\n let head=texture(c,'head',380,380,pointed?\n 'M61 190 C60 155 133 62 202 66 C308 72 318 132 318 190 C318 274 265 320 197 315 C134 311 60 225 61 190':\n 'M71 190 C63 120 108 67 181 67 C264 61 320 105 315 185 C320 266 260 310 177 307 C96 306 63 247 71 190',190,190)\n let ear=texture(c,'ear',151,145,c.ears<.9?\n 'M26 38 C28 12 88 27 123 56 Q138 93 61 121 Q23 94 26 38':\n 'M23 24 C23 7 92 36 123 56 Q138 93 61 121 Q38 95 23 24',75,70)\n let outline=c.hair===0?'M2 26Q164 54 401 66Q442 71 401 78Q180 94 2 118Z':c.hair>1.5?\n 'M4 36 Q198 10 364 41 C414 47 421 99 371 106 Q203 132 4 108Z':\n 'M5 25 Q175 14 388 43 C445 51 439 99 389 102 Q220 114 5 119Z'\n let tail=texture(c,'tail',480,146,outline,0,72)\n return {body,head,ear,tail,shadow:sh.canvas}\n}\n\n onmessage=e=>{\n   const layers=makeCat(cats[e.data])\n   for(let key in layers)layers[key]=layers[key].transferToImageBitmap()\n   postMessage([e.data,layers],Object.values(layers))\n }\n "
+ const src="'use strict'\n const pi=Math.PI,{cos,sin,sqrt,exp,abs,min,max,hypot}=Math\n function surface(w,h){return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})}\n let seed=53\nfunction rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}\nconst clamp=(x,a=0,b=1)=>max(a,min(b,x))\nconst coats=[\n['橘白','f4ad58','b85b22','fff6df',1],['黑猫','47403c','302a28','433a35',0],['雪球','f1eeea','eae2d6','fffaf0',0],['三花','fff6e6','332d2b','df883e',2],['银虎斑','bab9b5','494648','eeeae2',1],['奶牛','353235','fff7e7','fff7e7',3],['蓝猫','908d8c','69676a','949394',0],['玳瑁','3d302e','da8646','67432e',4],['狸花','b69877','513626','dcbd93',1],['暹罗','e7d3b7','503934','47332c',5],['布偶','fff6ec','9b8274','c5ab9a',5],['金渐层','f6c581','a56945','fff1cc',6],['巧克力','825d4b','53392d','83604f',0],['奶油','ffe6c1','d9ae7d','fff8ed',1],['西伯利亚','b28455','503429','ffe9bf',7],['挪威森林','c5c4c1','46464d','fffef5',8],['斯芬克斯','db9f8a','b47867','f6c9ae',9]\n].map(([n,...v])=>[n,...v.slice(0,3).map(s=>s.match(/../g).map(x=>parseInt(x,16))),v[3]])\n\n// Shape in stage units, then coat length, tail geometry and individual timing.\nconst cats=[\n // neck, rump, chest, waist, hips, bend, skull, ears, ear splay, coat, tail width, length, curl, tempo, energy, tilt\n [0,0,145,145,166,-6,1,.95,.04,1,1,1,2.84,1,.74,.035],\n [-20,12,119,103,142,22,.85,1.14,.16,.72,.76,1.06,3.45,1.21,1.23,-.10],\n [36,-34,151,143,155,-24,1.08,.86,.09,1.45,1.17,.88,3.76,.78,.57,.16],\n [18,-15,126,118,158,30,.92,1,.23,1.07,.9,.82,2.42,1.09,1.12,-.15],\n [-5,5,148,131,163,-17,.99,.92,-.02,.85,1.12,1,3.21,.88,.94,.08],\n [32,-36,143,112,153,15,1.02,.93,.16,1.16,.9,.79,3.44,1.12,1.43,-.17],\n [45,-37,158,156,178,-4,1.13,.88,.085,.84,1.14,.88,2.57,.78,.52,.0],\n [-14,-5,116,108,141,-28,.87,1.1,.21,.96,.79,1.03,3.6,1.32,1.48,.17],\n [-20,16,135,116,158,11,.94,1.05,.09,1.06,.94,.96,3.23,1.04,1.19,-.09],\n [-33,23,108,85,128,24,.79,1.37,.3,.64,.55,1.05,3.52,1.31,1.49,-.13],\n [-5,8,150,136,168,-18,1.04,.91,.12,1.8,1.16,.99,3.05,.73,.6,.14],\n [33,-26,155,152,168,13,1.09,.9,.11,.95,1.08,.82,3.25,.94,.69,-.11],\n [-25,10,126,110,151,-15,.9,1.13,.11,.68,.83,1.04,3.9,1.17,1.02,.09],\n [56,-66,119,113,136,15,.96,.81,.09,1.22,.87,.81,2.75,1.37,1.4,-.15],\n [4,0,159,142,165,9,1.05,1.03,.14,2.03,1.18,.996,3.26,.87,.74,-.08],\n [-24,17,149,128,160,-22,.96,1.24,.25,2.12,1.13,1.04,3.42,.92,.96,.12],\n [-32,8,116,93,138,18,.79,1.47,.32,0,.51,1.01,3.07,1.24,1.29,-.14]\n].map(([neck,rump,chest,waist,hips,bend,skull,ears,splay,hair,width,length,curl,tempo,energy,tilt],k)=>({\n k,neck:258+neck,base:810+rump,chest,waist,hips,bend,skull,ears,splay,hair,width,length,curl,tempo,energy,tilt\n}))\nconst mix=(a,b,f)=>a+(b-a)*f, smooth=t=>t*t*(3-2*t),bell=t=>exp(-t*t)\nfunction center(c,x){\n return c.bend*sin(pi*clamp((x-c.neck)/(c.base-c.neck)))+5*cos((x-c.neck)/99)\n}\nfunction radius(c,x){\n const shoulder=c.neck+110,hip=c.base-114,mid=mix(shoulder,hip,.46)\n if(x<shoulder)return c.chest*sqrt(max(0,1-((x-shoulder)/178)**2))\n if(x<mid)return mix(c.chest,c.waist,smooth((x-shoulder)/(mid-shoulder)))\n if(x<hip)return mix(c.waist,c.hips,smooth((x-mid)/(hip-mid)))\n return c.hips*sqrt(max(0,1-((x-hip)/183)**2))\n}\nfunction torso(c){\n let p=new Path2D()\n for(let side of [-1,1])for(let j=0;j<=380;j++){\n   let x=mix(c.neck-68,c.base+69,side===1?1-j/380:j/380)\n   let y=center(c,x)+side*radius(c,x)\n   if(side===-1&&!j)p.moveTo(x,y+250);else p.lineTo(x,y+250)\n }\n p.closePath()\n return p\n}\nfunction pigment(k,x,y,part){\n let [,a,b,c,t]=coats[k],u=x+.09*y+6*sin(y/24+x/44)+3*sin(x/10+y/11),v=y+9*sin(x/41),d=abs(y)\n if(part==='sample'){\n    if(k===3)return x+y*.68<35?b:y-.49*x>3?c:a\n    if(k===5)return x+12*sin(y/22)<40?a:c\n    if(k===10||k===9)return x+.5*y<27?b:a\n    if(k===15)return x+.4*y>37?c:(sin(u*.125)>.1?b:a)\n    if(t===1||t===7)return cos((u+.002*y*y)*.13)>.16?b:a\n }\n if(part==='tail'){\n   if(t===5||t===2)return b\n   if(t===3)return x>360?c:a\n   if(t===1||t===7||t===8)return sin(x*.097+y*y*.0008)>.22||x>394?b:a\n }\n if(part==='foot'){\n   if(t===5)return a.map((q,i)=>mix(q,b[i],clamp((156-x)/188)*(k===10?.68:1)))\n   if(t===3||t===2||t===8||t===1&&k===0)return x<44+sin(y/15)*9?c:a\n }\n if(t===1||t===7||t===8){\n   if(part==='head'){\n     if(x<0&&d>93||t===8&&x>32&&d>48)return c\n     return cos(y*(.125-.00025*x)+x*.014+sin(y/24))>.35+x*.004?b:a\n   }\n   if(part==='ear')return x+y<-25?b:a\n   if(t===8&&x<467+28*cos(y/50))return c\n   if(d>133+13*sin(x/46)||t===7&&x<430&&d>63)return c\n   let phase=(u+.002*y*y+12*sin(y/48+x/39))*(t===7?.103:t===8?.084:.129)\n   return cos(phase+.3*sin(x/23))>.34+.27*cos(x/39)+.18*sin(d/18)||d<6+3*cos(x/26)?b:a\n }\n if(t===2||t===3||t===4){\n   let f=t===4?2.8:1,z=sin(u*f/53)+cos(v*f/60)+.56*sin((u-v)*f/29)+.28*sin(y*f/19)\n   if(t===3)return (part==='head'?x>56:abs(x-405)<46+29*cos(y/47)||z>1)?c:a\n   return z>.5?b:z<-.25?c:a\n }\n if(t===5){\n   let m=part==='ear'?1:part==='head'?clamp((-x-12+d*.3)/100):clamp((x-670)/190)*.76\n   return a.map((q,i)=>mix(q,b[i],m))\n }\n if(t===6){\n   let q=part==='tail'?d*2.3:d\n   let pale=smooth(clamp((q+10*sin(x/37)+6*sin(y/12)-39)/103))\n   let tip=.54*bell(q/53)*(.66+.3*sin(u*.13)+.1*sin(y/11))\n   return a.map((value,i)=>mix(mix(value,c[i],pale),b[i],tip))\n }\n return a\n}\n// Sample and rasterise tapered strands once. A second pass builds the guard hairs of long coats.\nfunction texture(c,part,w,h,path,ox,oy){\n const g=surface(w,h),p=typeof path==='string'?new Path2D(path):path\n const rgb=coats[c.k][1]\n g.fillStyle='rgb('+rgb+')';g.fill(p)\n const img=g.getImageData(0,0,w,h),data=img.data,mask=data.slice()\n const skin=c.hair===0,long=max(0,c.hair-1),body=part==='body',head=part==='head',ear=part==='ear',tail=part==='tail'\n const centers=[],radii=[]\n if(body)for(let i=0;i<w;i++){centers.push(center(c,i));radii.push(radius(c,i))}\n if(skin){\n   for(let i=0;i<w*h;i++){\n     if(!mask[4*i+3])continue\n     let X=i%w,x=X-ox,y=(i/w|0)-oy,z=body?y-centers[X]:y,r=z/(body?max(82,radii[X]):tail?max(6,45-.095*x):ear?82:part==='foot'?41:120)\n     let f=1.05-.25*r*r-.145*r+.021*cos(x/17+z/23)+.016*sin(x/11-z/43)\n     if(ear)f+=.12*cos((x-y)/17)-.15\n     if(head)f-=.18*(x/124)**2\n     let crease=x+.002*z*z+3*sin(z/24)+sin(z/13)+2*cos(x/19+z/32)\n     if(part==='foot'){\n       f+=.032*sin(crease*.22)*bell((x-46)/26)-.11*bell((abs(y)-11)/2.4)*clamp((10-x)/22)\n     }else if(!tail&&!ear){\n       let neck=body?bell((x-331)/41):head?bell((x-94)/36):1\n       f+=neck*(.079*sin(crease*.26)-.027*cos(crease*.52))\n       if(body)f+=.065*sin((x+z*z*.002)*.22)*bell((x-780)/69)*r*r-.124*bell(r*2.2)-.123*bell((x-297)/33)+.075*bell((x-687)/76)\n     }\n     f+=.07*(rand()-.5)\n     for(let j=0;j<3;j++)data[i*4+j]=rgb[j]*clamp(f,.5,1.28)\n   }\n   g.putImageData(img,0,0);return g.canvas\n }\n const count=w*h*(.86-.19*long)\n for(let i=0;i<count;i++){\n   let X=rand()*w,Y=rand()*h,x=X-ox,y=Y-oy\n   if(!mask[((Y|0)*w+(X|0))*4+3])continue\n   let a=0,l=(11+rand()*16)*c.hair,shade=1,noise=.09*sin(x/9+y/6)+.06*sin(x/4-y/3),wave=sin(x/15+y/11+.76*sin(y/13))\n   if(body){\n     y-=centers[X|0]\n     let r=y/max(76,radii[X|0])\n     a=.81*r+.14*sin(x/87)+.17*sin(y/42)+noise+long*(.26*wave+r*.3)\n     shade=1.01-.26*r*r-.13*r+.07*cos((x-580)/140)-.13*bell((x-c.neck-32)/83)-.18*bell(r*5)-.22*clamp((x-c.base+28)/100)\n     shade+=.07*bell((x-c.base+124)/86)-.06*bell((x-c.base+199+y*y*.002)/25)\n     shade+=long*.09*cos(x/15+y/11+.76*sin(y/13))\n   }else if(head){\n     a=Math.atan2(y,x+64)*(.82+.18*clamp((-x-58)/31))+noise+.22*long*wave;l*=.79\n     shade=1.06-.21*((x/143)**2+(y/134)**2)-.12*y/134+.06*sin(y/14+x/32)\n   }else if(ear){\n     a=-2.35+.24*sin(y/20);l*=.46/c.hair\n     shade=.69+.32*X/w+.14*sin((x-y)/22)+.13*cos((x+y)/23)\n   }else if(tail){\n     a=(.43+.44*long)*y/46+noise+.24*long*wave;l*=.72\n     shade=1-.35*(y/49)**2-.13*y/49+long*.1*wave\n   }else if(part==='foot'){\n     a=.54*y/38+noise+.12*wave;l*=.46\n     shade=1-.19*(y/39)**2-.13*y/40-.08*bell(x/25)-.19*clamp(x/260)\n     if(x<13)shade-=.2*bell((abs(y)-12)/2.5)*clamp((14-x)/20)\n   }else{a=.38+noise+long*.45*wave;l=12*c.hair}\n   let col=pigment(c.k,x+rand()*11-5,y+rand()*8-4,part)\n   shade=max(.54,shade)+.34*(rand()-.5)+.03*sin(x/5+y/8)\n   a+=(rand()-.5)*.38\n   let dx=cos(a),dy=sin(a),bend=(rand()-.5)*.009*long\n   for(let j=0;j<l;j++){\n     let xx=X+j*(dx-dy*j*bend),yy=Y+j*(dy+dx*j*bend)\n     if(xx<0||yy<0||xx>=w-1||yy>=h-1)break\n     let id=((yy|0)*w+(xx|0))*4,m=(1-j/l)*.78,fr=abs(dx)>.7?yy%1:xx%1\n     for(let z=0;z<2;z++){\n       let idx=id+(abs(dx)>.7?w:1)*4*z,alpha=m*(z?fr:1-fr),val=shade+j/l*.14\n       let coverage=data[idx+3]/255, weight=alpha/(alpha+(1-alpha)*coverage)\n       for(let q=0;q<3;q++)data[idx+q]+=(col[q]*val-data[idx+q])*weight\n       data[idx+3]+=alpha*(255-data[idx+3])\n     }\n   }\n }\n g.putImageData(img,0,0)\n if(head&&!skin){\n   let fade=g.createLinearGradient(259,0,338,0)\n   fade.addColorStop(0,'white');fade.addColorStop(1,'#ffffff12')\n   g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,w,h)\n }\n return g.canvas\n}\nfunction makeCat(c){\n seed=159+31*c.k\n let body=texture(c,'body',980,500,torso(c),0,250)\n let sh=surface(980,520);sh.filter='blur(16px) brightness(.32)';sh.drawImage(body,0,10)\n let pointed=c.k===9||c.k===15||c.k===16\n let head=texture(c,'head',380,380,pointed?\n 'M61 190 C60 155 133 62 202 66 C308 72 318 132 318 190 C318 274 265 320 197 315 C134 311 60 225 61 190':\n 'M71 190 C63 120 108 67 181 67 C264 61 320 105 315 185 C320 266 260 310 177 307 C96 306 63 247 71 190',190,190)\n let ear=texture(c,'ear',151,145,c.ears<.9?\n 'M26 38 C28 12 88 27 123 56 Q138 93 61 121 Q23 94 26 38':\n 'M23 24 C23 7 92 36 123 56 Q138 93 61 121 Q38 95 23 24',75,70)\n let outline=c.hair===0?'M2 26Q164 54 401 66Q442 71 401 78Q180 94 2 118Z':c.hair>1.5?\n 'M4 36 Q198 10 364 41 C414 47 421 99 371 106 Q203 132 4 108Z':\n 'M5 25 Q175 14 388 43 C445 51 439 99 389 102 Q220 114 5 119Z'\n let tail=texture(c,'tail',480,146,outline,0,72)\n const foot=texture(c,'foot',330,142,\n   'M21 59Q28 33 60 34C102 35 175 19 286 22L295 118Q150 104 59 109Q32 110 21 85Q13 75 21 59Z',54,71)\n return {body,head,ear,tail,foot,shadow:sh.canvas}\n}\n\n onmessage=e=>{\n   const layers=makeCat(cats[e.data])\n   for(let key in layers)layers[key]=layers[key].transferToImageBitmap()\n   postMessage([e.data,layers],Object.values(layers))\n }\n "
  try{
    const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}))
    worker=new Worker(url)
@@ -444,14 +456,14 @@ async function respond(region,manual=false){
  const bank=await loaded
  if(!sound||cat!==c||document.hidden||lastCall!==stamp)return
  const group=region==='head'?['soft','greet','short']:region==='tail'?['chirp','short']:['short','greet','soft']
- let id=c.k===9&&previous!=='siam'?'siam':group[(c.k+callIndex++)%group.length]
+ let id=region==='nip'?(c.energy>1?'chirp':'soft'):c.k===9&&previous!=='siam'?'siam':group[(c.k+callIndex++)%group.length]
  if(id===previous)id=group[(group.indexOf(id)+1)%group.length]
  previous=id
  stopReply()
  const src=ac.createBufferSource(),gain=ac.createGain()
  src.buffer=bank[id]
  src.playbackRate.value=clamp(1.03+.23*(c.tempo-1)+.15*(1-c.skull)+(Math.random()-.5)*.08,.88,1.22)
- gain.gain.value=(night?.25:.36)*(id==='chirp'?.8:1)
+ gain.gain.value=(night?.25:.36)*(id==='chirp'?.8:1)*(region==='nip'?.64:1)
  src.connect(gain);gain.connect(master)
  reply={src,gain}
  src.onended=()=>{if(reply?.src===src)reply=null;src.disconnect();gain.disconnect()}
@@ -474,14 +486,16 @@ function audioStep(t){
  travel=0
  if(t-last>1.25)stroke=0
  const warm=cat.tempo<1||cat.skull>1.04
- const breath=(night?.73:1)*(state.escape>=0?0:state.sleep?.36:.026+.65*pet+.24*amount)
+ const pose=state.pose
+ const breath=(night?.73:1)*(state.escape>=0?0:state.sleep?.36:.026+.65*pet+.24*amount+(pose?.purr||0))
  for(const l of loops){
    let p=l.id==='purr'
    l.level.setTargetAtTime(breath*(p?(warm?.94:.31):(warm?.3:1.62)),time,.21)
    l.src.playbackRate.setTargetAtTime(.94+.10*(cat.tempo-1)+.05*pet,time,.34)
  }
- brushFilter.frequency.setTargetAtTime(640+520*speed+145*amount,time,.07)
- brush.level.setTargetAtTime(speed*(.021+.066*amount)*(.28+.72*min(cat.hair,1.5)),time,.046)
+ brushFilter.frequency.setTargetAtTime(640+520*speed+145*amount+(pose?930*pose.inhale:0),time,.07)
+ const rub=pose?.rustle||0,sniff=pose?.inhale||0
+ brush.level.setTargetAtTime(speed*(.021+.066*amount)*(.28+.72*min(cat.hair,1.5))+.027*rub+.021*sniff,time,.046)
 }
 function startSound(){
  sound=settings.sound!==false
@@ -629,9 +643,20 @@ function drawCoat(g,c,width,breath,lean){
    const p=contacts[j],i=p.x,load=clamp(p.load,-.16,2.85)*softness
    const x0=i+p.shear,w=4+contacts[j+1].shear-p.shear
    const hip=bell((i-c.base+85)/128)*state.hip
-   const arch=state.wiggle*sin((i-c.neck)/91)+state.roll*sin((i-c.neck)/136)
-   const sy=1+.12*hip+.076*(p.fluff||0)+(width-1)*clamp((i-c.neck+60)/145)+.029*breath*bell((i-c.neck-132)/166)-.073*load
-   const dy=21*arch-23*hip+clamp(p.y,-130,130)*.047*load+lean*bell((i-c.neck)/163)
+   const arch=state.wiggle*sin((i-c.neck)/91)
+   const q=state.pose&&nipSpine(c,state.pose,i)
+   const sy=(1+.12*hip+.076*(p.fluff||0)+(width-1)*clamp((i-c.neck+60)/145)+.029*breath*bell((i-c.neck-132)/166)-.073*load)*(q?q.width:1)
+   const dy=21*arch-23*hip+clamp(p.y,-130,130)*.047*load+lean*bell((i-c.neck)/163)+(q?q.y:0)
+   if(q&&abs(q.ridge)>.2){
+     // Rotate the dorsal markings around the rounded torso without sliding the outline.
+     let y0=dy-250*sy
+     for(let k=1;k<=8;k++){
+       const a=k*62.5-250,y1=dy+a*sy+q.ridge*max(0,cos(pi*a/365))
+       g.drawImage(art.body,i,(k-1)*62.5,4,62.5,x0,y0,w+.18,y1-y0+.26)
+       y0=y1
+     }
+     continue
+   }
    if(abs(load)<.02){
      g.drawImage(art.body,i,0,4,500,x0,-250*sy+dy,w+.14,500*sy)
      continue
@@ -690,9 +715,9 @@ toolDefs.forEach(([name,help,icon],i)=>{
 })
 function fresh(){
  return {irritation:0,drowsy:0,sleep:false,escape:-1,pat:-100,tickle:-100,ear:-100,
-     lastDir:0,lastTurn:-100,turns:0,ax:0,ay:0,brushDistance:0,nip:-100,
+     lastDir:0,lastTurn:-100,turns:0,ax:0,ay:0,brushDistance:0,scent:null,pose:null,
      chase:0,jump:-100,goalX:0,goalY:0,startX:0,startY:0,angle:0,look:0,
-     cx:600,cy:0,caught:false,roll:0,wiggle:0,hip:0,leap:0,focus:0,backward:0}
+     cx:600,cy:0,caught:false,wiggle:0,hip:0,leap:0,focus:0,backward:0}
 }
 let state=fresh(),particles=[]
 function resetPlay(keepCoat=false){
@@ -785,9 +810,7 @@ function playPoint(X,Y,down){
    m.focus=t
    if(down&&t-m.jump>.55)startJump(t)
  }else if(tool===4&&down){
-   if(t-m.nip<4.6){sprinkle('leaf',X,Y,5,t);return}
-   m.nip=t;flick=t;respond('head',true);sprinkle('leaf',X,Y,25,t)
-   happy(X,Y,t);say('蹭一蹭，再打个滚～',2.3)
+   offerNip(X,Y,t)
  }
 }
 function chaseScale(){return min(.57,stageHalf/scale()/600)}
@@ -846,8 +869,7 @@ function playStep(t,dt){
    return
  }
  if(hunting())huntingStep(t,dt)
- let d=t-m.nip
- m.roll=d<4.6?sin(d*6.3)*sin(d*pi/4.6):0
+ catnipStep(t)
  m.hip=bell((t-m.pat-.25)/.26)
  m.wiggle=sin((t-m.tickle)*24)*bell((t-m.tickle-.38)/.46)
  m.irritation=max(0,m.irritation-dt*(t-last>.35?.24:.062))
@@ -861,6 +883,120 @@ function playStep(t,dt){
 }
 instructions()
 resize()
+// Catnip poses in seconds. The cheek leads each turn, the shoulders follow,
+// and the pelvis settles last. Positive offsets point down the mat.
+const nipLength=6.75
+let nipTurn=1
+function offerNip(x,y,t){
+ const m=state
+ if(m.scent){
+   if(t-m.scent.refresh>.45){
+     sprinkle('leaf',x,y,4,t)
+     m.scent.refresh=t
+     m.scent.extra=y<0?-1:1
+   }
+   return
+ }
+ const side=abs(y)>24?Math.sign(y):nipTurn
+ nipTurn=-side
+ m.scent={start:t,side,rate:clamp(1+.29*(cat.tempo-1)+.04*(cat.energy-1),.87,1.16),
+          extra:0,refresh:-100,step:0,near:clamp((cat.neck-x)/175,-1,1)}
+ sprinkle('leaf',x,y,10,t)
+ say('咦，什么味道？',1.45/m.scent.rate)
+}
+function nipPose(c,s,t){
+ const u=(t-s.start)*s.rate,side=s.side
+ if(u>=nipLength||u<0)return null
+ const pulse=(at,spread)=>bell((u-at)/spread)
+ const ease=(a,b)=>smooth(clamp((u-a)/(b-a)))
+ const envelope=ease(0,.15)*(1-ease(5.95,nipLength))
+ const inhale=pulse(.51,.085)+.86*pulse(.86,.10)+.43*pulse(1.12,.078)
+ const notice=ease(.04,.42)*(1-ease(1.06,1.6))
+ const relax=ease(1.13,1.62)*(1-ease(5.27,6.6))
+ const extra=s.extra*bell((t-s.refresh-.23)/.15)*envelope
+ // Two short cheek rubs, a longer roll to the other side, a stretch, then a sigh.
+ const cheek=side*(.88*pulse(1.77,.30)+.75*pulse(2.42,.25)-pulse(3.53,.56)
+               +.66*pulse(4.75,.45)+.21*pulse(5.6,.59))*envelope
+ const roll=side*(.37*pulse(2.03,.4)+.55*pulse(2.67,.32)-pulse(3.82,.59)
+             +.73*pulse(4.98,.55)+.13*pulse(5.93,.46))*envelope
+ const hips=side*(.42*pulse(2.39,.5)+.31*pulse(2.96,.36)-pulse(4.13,.55)
+              +.61*pulse(5.26,.55))*envelope
+ const stretch=pulse(3.62,.53)+.65*pulse(5.35,.48)
+ const press=abs(cheek)
+ const lean=notice*side
+ const tick=(a)=>a<0?0:sin(a*31)*exp(-a*8)
+ const energy=clamp(.82+.19*c.energy,.86,1.11)
+ const ear=(dir)=>{
+   const near=dir===side
+   const twitch=(tick(u-(near?.08:.22))+.74*tick(u-(near?1.09:.91))+
+                  .65*tick(u-(near?5.88:5.58))+.9*tick(t-s.refresh-.03))*energy
+   // The lower ear folds against the mat. The upper one stays visible.
+   const flat=max(0,dir*cheek)
+   return {angle:envelope*(.44*twitch+.12*relax+.48*flat-(near?.26:.09)*notice),
+           fold:.43*flat+.10*relax, lift:.11*notice-.06*inhale}
+ }
+ const tip=side*(.29*pulse(.74,.21)-.49*pulse(1.22,.25)+.73*pulse(2.6,.32)
+           -.7*pulse(3.77,.51)+.63*pulse(5.25,.45)-.30*pulse(6.02,.2))*envelope
+ return {u,side,roll,cheek,hips,stretch,ear,inhale,press,relax,
+    headX:-(11+12*s.near)*notice-10*inhale+35*press-28*stretch+7*relax,
+    headY:35*lean+side*inhale*6+61*cheek+26*roll+14*extra,
+    angle:-.38*lean-.55*cheek-.13*roll-.12*extra+.045*side*inhale,
+    shoulder:15*lean+42*roll+14*cheek+4*extra,
+    rump:22*hips-23*roll,tip,
+    tail:energy*(.53*hips-.27*roll+.18*extra)+.19*lean,
+    curl:1.06*relax+.38*stretch,
+    purr:ease(.84,1.84)*(1-ease(5.36,6.74))*(.54+.24*press+.08*sin(5*u)),
+    rustle:relax*(.3+.7*abs(sin(5.1*u)))}
+}
+function catnipStep(t){
+ const m=state,s=m.scent
+ if(!s)return
+ const p=m.pose=nipPose(cat,s,t)
+ if(!p){m.scent=null;return}
+ if(s.step===0&&p.u>=1.26){
+   s.step=1
+   if(p.u<1.8){
+     respond('nip',true)
+     happy(cat.neck+50,-95,t)
+     say('再蹭一下……',1.45/s.rate)
+   }
+ }
+ if(s.step===1&&p.u>=3.15){
+   s.step=2
+   if(p.u<4.1)say('呼噜噜……',2.75/s.rate)
+ }
+}
+function nipSpine(c,p,i){
+ const span=clamp((i-c.neck)/(c.base-c.neck))
+ const along=smooth(span),waist=sin(pi*span)
+ const twist=mix(p.roll,p.hips,along)
+ return {y:mix(p.shoulder,p.rump,along)-waist*(34*p.roll+18*p.cheek),
+         width:1-.105*abs(twist)-.055*p.stretch+.049*waist*p.relax,
+         ridge:-48*twist}
+}
+// Paws are seen from above. Change the elbow angle and wrist extension
+// separately, so each paw comes to rest before the shoulders roll over it.
+function nipFeet(g,c,p){
+ const spread=.92+.08*c.skull
+ for(const side of [-1,1]){
+   const across=side===p.side
+   const u=p.u-(across?0:.31)
+   const paw=clamp(.54*bell((u-1.94)/.38)+.52*bell((u-2.52)/.26)
+                +bell((u-3.44)/.56)+.8*bell((u-4.99)/.52)+.4*bell((u-5.65)/.43))
+   if(paw<.012)continue
+   const extension=clamp(paw*1.25)
+   const left=600-W/(2*scale())
+   const reach=min(213,c.neck-64,c.neck-58-left)*extension
+   const X=c.neck+28-reach,Y=side*(61+56*extension)+.39*p.shoulder
+   g.save()
+   g.globalAlpha=smooth(clamp(paw/.25))
+   g.translate(X,Y);g.rotate(-side*(.18+.13*paw)+p.roll*.12)
+   g.scale(spread,spread*(.91+.12*paw))
+   g.shadowColor='#512c194a';g.shadowOffsetY=6*scale();g.shadowBlur=11*scale()
+   g.drawImage(art.foot,-54,-71)
+   g.restore()
+ }
+}
 function beforeCat(g,c,t){
  const m=state
  g.save()
@@ -887,10 +1023,7 @@ function beforeCat(g,c,t){
      for(const h of [-12,12]){g.beginPath();g.moveTo(-43,h);g.lineTo(-24,h);g.stroke()}
      g.restore()
    }
- }else if(abs(m.roll)>.001){
-   g.translate(540,m.roll*45);g.rotate(.115*m.roll)
-   g.scale(1-.055*abs(m.roll),1-.25*abs(m.roll));g.translate(-540,0)
- }
+ }else if(m.pose)nipFeet(g,c,m.pose)
 }
 function afterCat(g,c,t){
  const m=state
@@ -920,6 +1053,7 @@ function particlesStep(g,t){
      let star=new Path2D('M0 -13 Q1 -1 10 0 Q1 1 0 13 Q-1 1 -10 0 Q-1 -1 0 -13')
      g.fill(star);g.stroke(star)
    }else if(o.type==='leaf'){
+     g.scale(.59,.59)
      g.fillStyle=o.a>3?'#8fc373':'#5c915b';g.strokeStyle='#42673b';g.lineWidth=1.8
      let leaf=new Path2D('M-3 11Q-14 -2 2 -15Q14 0 -3 11Z')
      g.fill(leaf);g.stroke(leaf);g.stroke(new Path2D('M-4 15L2 -8'))
@@ -971,6 +1105,9 @@ function paintTool(g,t){
      g.beginPath();g.arc(19*i,17*j+3,4,0,pi*2);g.fill()
    }
  }else if(tool===4){
+   const q=state.scent?clamp((t-max(state.scent.start,state.scent.refresh))/.22):0
+   const size=.74-.36*q
+   g.scale(size,size);g.globalAlpha=1-.67*q
    g.rotate(-.32)
    g.fillStyle='#75a670';g.strokeStyle='#3e613f';g.lineWidth=3
    for(let i=-1;i<=1;i++){
@@ -1105,12 +1242,14 @@ function drawTail(g,c,t){
  let a0=c.curl,energy=c.energy,tick=phase*.83,dt=t-flick
  let wave=energy*(.28*sin(1.3*tick)+.15*sin(2.9*tick)+.48*bell((tick%11-5)/.84)*sin(tick*5))
  let response=.84*sin(7*dt)*exp(-dt*2.2)
- wave=wave*(state.sleep?.18:1)+state.irritation*.89*sin(t*8)+state.roll*.56+state.wiggle*.3
- let tx=c.base,ty=center(c,tx)-18*state.hip,points=[],step=mix(c.length*3.65,min(3.52*c.length,(1193-c.base)/106),stretch)
+ const pose=state.pose
+ wave=wave*(state.sleep?.18:1)+state.irritation*.89*sin(t*8)+state.wiggle*.3
+ let tx=c.base,ty=center(c,tx)-18*state.hip+(pose?.rump||0),points=[],step=mix(c.length*3.65,min(3.52*c.length,(1193-c.base)/106),stretch)
  let direction=Math.atan2(py-ty,max(px-tx,56))
  for(let i=0;i<=110;i++){
    let u=i/108,angle=-state.hip*(.84+.56*u)+a0*u**1.55-.19+.058*energy*sin(tick*1.4)+u**2*(wave+response)
    if(c.hair>1.5)angle=mix(angle,3.27*u-.38,.44)
+   if(pose)angle+=pose.tail*(1-.55*u)+pose.curl*u*u+pose.tip*u**3
    let a=mix(angle,direction+(.07+u*.04)*sin(pi*(u-.43)),stretch)
    let w=c.width*(c.hair?48-19*u:45-39*u)
    points.push([tx,ty,a,w]);tx+=step*cos(a);ty+=step*sin(a)
@@ -1131,20 +1270,33 @@ function drawCat(g,c,t){
  let breath=sin(phase*1.91+.35*sin(phase*.78)),width=fat()
  let settle=bell((phase%16-8)/1.34),lean=settle*5*c.energy
  drawTail(g,c,t)
- g.save();g.translate(0,8);g.scale(1,width);g.globalAlpha=.43;g.drawImage(art.shadow,0,-260);g.restore()
+ const p=state.pose
+ g.save();g.translate(0,8);g.globalAlpha=.43
+ if(p){
+   for(let j=0;j<980;j+=10){
+     const q=nipSpine(c,p,j+5),h=520*width*q.width
+     g.drawImage(art.shadow,j,0,10,520,j,q.y-h/2,10,h)
+   }
+ }else{g.scale(1,width);g.drawImage(art.shadow,0,-260)}
+ g.restore()
  let headPet=min(force,2.2)*bell((px-c.neck)/128)
  drawCoat(g,c,width,breath,lean)
  ruffle(g,c)
  g.save()
- g.translate(c.neck+breath*1.7-lean-7*headPet+dragSpeed*headPet*5,5+state.roll*20+state.wiggle*7+lean+2*sin(phase*.88)+headPet*py*.076)
+ g.translate(c.neck+breath*1.7-lean-7*headPet+dragSpeed*headPet*5,5+state.wiggle*7+lean+2*sin(phase*.88)+headPet*py*.076)
+ if(p)g.translate(p.headX,p.headY)
  let earPress=bell((t-state.ear-.18)/.21)
- headAngle=c.tilt+state.look-.145*earSide*earPress+.14*state.wiggle+.25*state.roll+.12*state.sleep+.016*sin(phase*.92)+settle*c.energy*.09+.1*headPet*clamp(py/64,-1,1)
+ headAngle=c.tilt+state.look-.145*earSide*earPress+.14*state.wiggle+(p?.angle||0)+.12*state.sleep+.016*sin(phase*.92)+settle*c.energy*.09+.1*headPet*clamp(py/64,-1,1)
  g.rotate(headAngle);g.scale(c.skull,c.skull)
+ if(p)g.scale(1-.033*p.inhale+.03*p.press,1-.112*p.press-.027*p.inhale)
  g.shadowColor='#46210047';g.shadowBlur=16*scale();g.shadowOffsetY=7*scale();g.drawImage(art.head,-190,-190);g.shadowColor='transparent'
  for(let side of [-1,1]){
    let u=side===earSide&&t-earTime<.68?t-earTime:(phase+4+side*2.3)%(8.3+side*.83)
    let twitch=sin(u*22)*exp(-u*6)*(.38+c.energy*.09)
-   g.save();g.scale(1,-side);g.translate(-55,-60);g.rotate((side===earSide?.44*earPress:0)+c.splay+twitch+.026*sin(phase*1.9+side)+.12*headPet)
+   const e=p?.ear(side)
+   g.save();g.scale(1,-side);g.translate(-55,-60)
+   if(e){g.translate(19*e.fold,14*e.fold);g.rotate(e.angle);g.scale(1+e.lift,1-e.fold+e.lift)}
+   g.rotate((side===earSide?.44*earPress:0)+c.splay+twitch*(p ? .2 : 1)+.026*sin(phase*1.9+side)+.12*headPet)
    g.scale(c.ears**.72,c.ears)
    g.shadowColor='#50210055';g.shadowBlur=10*scale();g.shadowOffsetX=5*scale();g.drawImage(art.ear,-86,-81);g.restore()
  }
